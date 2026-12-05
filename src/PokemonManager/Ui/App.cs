@@ -588,13 +588,6 @@ public sealed class App
         _ui.Message($"Sent {decoration.Name} to {dest.Sav.OT}!");
     }
 
-    /// <summary>"BOX2", "Box 3" (as the game names its boxes), or "BOX LEGENDS" for one the player named.</summary>
-    private static string BoxCalled(SaveFile sav, int box)
-    {
-        var name = SlotRef.BoxName(sav, box);
-        return name.StartsWith("box", StringComparison.OrdinalIgnoreCase) ? name : $"BOX {name}";
-    }
-
     private static string SaveInfo(SaveEntry entry)
     {
         var sav = entry.Sav;
@@ -794,11 +787,12 @@ public sealed class App
             if (!accepted.TryGetValue(key, out bool anywhere))
                 accepted[key] = anywhere = others.Any(s => CanTransferTo(entry, slot, s));
             var move = TransferService.CanMove(entry.Sav, slot);
-            string? transfer = (TransferService.HoldsMail(pk) ? ActionReasons.HoldingMail : null)
-                ?? (slot.IsParty ? ActionReasons.PartyTrade(entry.Sav, pk, evolve: false) : null)
+            string? transfer = (slot.IsParty ? ActionReasons.PartyTrade(entry.Sav, pk, evolve: false) : null)
                 ?? (move.Ok ? null : slot.IsParty && entry.Sav.PartyCount <= 1 ? ActionReasons.LastPartyPokemon
                     : move.Message.Contains("last party", StringComparison.Ordinal) ? ActionReasons.LastPartyPokemon : ActionReasons.CantBeMoved)
-                ?? (others.Count == 0 ? ActionReasons.NoOtherGames : anywhere ? null : ActionReasons.NoGamesToSendTo);
+                ?? (others.Count == 0 ? ActionReasons.NoOtherGames : anywhere ? null
+                    // Mail only goes along into a Gen 3 party saved in a Pokémon Center
+                    : TransferService.HoldsMail(pk) ? ActionReasons.HoldingMail : ActionReasons.NoGamesToSendTo);
             // Karrablast/Shelmet: always offered; the trade partner is picked from the other games after YES
             string? evolve = ActionReasons.Evolve(pk, partnerAvailable: true)
                 ?? (slot.IsParty ? ActionReasons.PartyTrade(entry.Sav, pk, evolve: true) : null);
@@ -897,7 +891,7 @@ public sealed class App
                 return false;
         }
 
-        // Picking the game is the confirmation: it's done at once, then "<NICKNAME> was sent to <PLAYER> in BOX <name>."
+        // Picking the game is the confirmation: it's done at once, then "<NICKNAME> was sent to <PLAYER> in BOX “BOX6.”"
         var result = TransferService.Transfer(source, from, dest, mode, _settings.AllowIllegalTransfers, out var placedAt);
         if (!result.Ok)
         {
@@ -931,7 +925,8 @@ public sealed class App
         var sent = pk.IsEgg ? (pk.Format <= 3 ? UiStrings.EggName(pk.Format).ToUpperInvariant() : UiStrings.EggName(pk.Format)) : pk.Nickname;
         _ui.Message(placedAt.IsParty
             ? $"{sent} was sent to {dest.Sav.OT}'s party."
-            : $"{sent} was sent to {dest.Sav.OT} in {BoxCalled(dest.Sav, placedAt.Box)}.");
+            // the games' own "It was placed in BOX “BOX6.”", period inside the quotes
+            : $"{sent} was sent to {dest.Sav.OT} in BOX “{SlotRef.BoxName(dest.Sav, placedAt.Box)}.”");
         return mode == TransferMode.Move;
     }
 

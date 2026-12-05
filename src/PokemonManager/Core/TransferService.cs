@@ -22,6 +22,20 @@ public static class TransferService
     /// save's 16; "send Mail to PC" then copies garbage from there and clears it, writing two zero bytes into the PC
     /// (in Emerald, the PID of box 2's 28th Pokémon, which damaged it on a player's handheld).
     /// </summary>
+    /// <summary>
+    /// Whether a Pokémon sent to <paramref name="dest"/> joins its party, as one received in a trade does: the game
+    /// was saved in a Pokémon Center (where the link room is) and the party has room. Otherwise it goes to the PC.
+    /// </summary>
+    public static bool JoinsParty(SaveFile dest) => dest.HasParty && dest.PartyCount < 6 && TradeLocation.InPokemonCenter(dest) == true;
+
+    /// <summary>
+    /// Whether a Pokémon's Mail can go with it: Gen 3 to Gen 3 only (no game carries Mail between generations), and
+    /// into the party, with its letter, as a trade between those games does. Its letter is the source party's, or a
+    /// blank one when it has none (a Pokémon left in a PC box with Mail by Pokémon Manager before v0.2.59).
+    /// </summary>
+    public static bool MailGoesAlong(PKM pk, SaveFile dest)
+        => pk.Format == 3 && dest is SAV3 d3 && JoinsParty(dest) && Gen3Mail.FreePartyLetter(d3) is not null;
+
     public static bool HoldsMail(PKM pk) => pk.HeldItem != 0 && pk.Format switch
     {
         2 => pk.HeldItem is 0x9E or (>= 0xB5 and <= 0xBD), // Flower Mail; Surf Mail to Mirage Mail
@@ -46,8 +60,8 @@ public static class TransferService
 
         if (pk.Species > dest.MaxSpeciesID)
             return OpResult.Fail($"{Names.Species(pk)} doesn't exist in {Names.Game(dest)}.");
-        if (HoldsMail(pk))
-            return OpResult.Fail($"{Names.Species(pk)} is holding Mail. Take it off in the game first.");
+        if (HoldsMail(pk) && !MailGoesAlong(pk, dest))
+            return OpResult.Fail($"{Names.Species(pk)} is holding Mail. It can only go into the party of a Ruby, Sapphire, Emerald, FireRed or LeafGreen game saved in a Pokémon Center. Take it off in the game first.");
 
         var previous = EntityConverter.AllowIncompatibleConversion;
         EntityConverter.AllowIncompatibleConversion = allowUnofficial
@@ -83,8 +97,9 @@ public static class TransferService
     }
 
     /// <summary>
-    /// Transfers the Pokémon at <paramref name="from"/> into the first empty PC slot of <paramref name="dest"/>.
-    /// Changes are made in memory only; the caller writes both saves.
+    /// Transfers the Pokémon at <paramref name="from"/> into <paramref name="dest"/>'s party when it joins it
+    /// (<see cref="JoinsParty"/>), else its first empty PC slot. Changes are made in memory only; the caller writes
+    /// both saves.
     /// </summary>
     public static OpResult Transfer(SaveEntry source, SlotRef from, SaveEntry dest, TransferMode mode, bool allowUnofficial, out SlotRef placedAt)
     {
@@ -111,18 +126,45 @@ public static class TransferService
         if (!check.Ok || prepared is null)
             return check;
 
-        var target = SlotRef.FirstEmptyBoxSlot(dest.Sav);
-        if (target is not { } slot)
+        var converted = prepared.Converted;
+        SlotRef slot;
+        if (JoinsParty(dest.Sav))
+        {
+            slot = SlotRef.Party(dest.Sav.PartyCount);
+            converted.ResetPartyStats();
+        }
+        else if (SlotRef.FirstEmptyBoxSlot(dest.Sav) is { } box)
+            slot = box;
+        else
             return OpResult.Fail($"Every PC box in {Names.Game(dest.Sav)} is full.");
 
-        slot.Set(dest.Sav, prepared.Converted);
+        // Gen 3 party Pokémon point at their letter: the one it brings (its Mail's message), or none
+        if (converted is PK3 received && dest.Sav is SAV3 d3)
+        {
+            Gen3Mail.NoLetter(received);
+            if (slot.IsParty && HoldsMail(received))
+            {
+                var letter = (src is SAV3 s3 && from.IsParty && pk is PK3 sent ? Gen3Mail.Read(s3, sent) : null) ?? Gen3Mail.Blank(received);
+                int index = Gen3Mail.FreePartyLetter(d3) ?? throw new InvalidOperationException("no free party letter");
+                Gen3Mail.Write(d3, index, letter);
+                received.HeldMailID = (sbyte)index;
+            }
+        }
+
+        slot.Set(dest.Sav, converted);
         if (mode == TransferMode.Move)
+        {
+            // its letter goes with it, as in a trade
+            if (src is SAV3 s3 && from.IsParty && pk is PK3 sent && Gen3Mail.Read(s3, sent) is not null)
+                Gen3Mail.Free(s3, sent.HeldMailID);
             from.Clear(src);
+        }
         placedAt = slot;
 
         var placed = slot.Get(dest.Sav);
         var verb = mode == TransferMode.Move ? "Moved" : "Copied";
-        var msg = $"{verb} {Names.Summary(placed)} to {Names.Game(dest.Sav)}, {SlotRef.BoxName(dest.Sav, slot.Box)} slot {slot.Slot + 1}.";
+        var where = slot.IsParty ? "the party" : $"{SlotRef.BoxName(dest.Sav, slot.Box)} slot {slot.Slot + 1}";
+        var msg = $"{verb} {Names.Summary(placed)} to {Names.Game(dest.Sav)}, {where}.";
         if (prepared.Notes.Length != 0)
             msg += "\n" + prepared.Notes;
         return OpResult.Success(msg);
