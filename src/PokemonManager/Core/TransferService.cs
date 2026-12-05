@@ -131,7 +131,7 @@ public static class TransferService
         if (JoinsParty(dest.Sav))
         {
             slot = SlotRef.Party(dest.Sav.PartyCount);
-            converted.ResetPartyStats();
+            PartyCondition(pk, from, converted);
         }
         else if (SlotRef.FirstEmptyBoxSlot(dest.Sav) is { } box)
             slot = box;
@@ -168,6 +168,25 @@ public static class TransferService
         if (prepared.Notes.Length != 0)
             msg += "\n" + prepared.Notes;
         return OpResult.Success(msg);
+    }
+
+    /// <summary>
+    /// A Pokémon's HP and status as it joins a party, as the games do (pret disassemblies): from a party in the same
+    /// generation it arrives as it left, a trade swapping the whole party record (HP, status, PP). From a Gen 1 box
+    /// into Gen 1 it keeps the HP and status its box record holds, the stats worked out (_MoveMon). Otherwise it has
+    /// full HP and no status, as a Pokémon withdrawn from the PC in Gen 2 (SendGetMonIntoFromBox) and Gen 3
+    /// (BoxMonToMon) does, and one converted to another generation, whose stats are worked out anew.
+    /// </summary>
+    private static void PartyCondition(PKM sent, SlotRef from, PKM received)
+    {
+        bool sameFormat = sent.GetType() == received.GetType();
+        if (sameFormat && from.IsParty)
+            return; // the party record as it was
+        int hp = sent.Stat_HPCurrent, status = sent.Status_Condition;
+        received.ResetPartyStats();
+        bool gen1Box = sameFormat && received.Format == 1;
+        received.Stat_HPCurrent = gen1Box ? Math.Min(hp, received.Stat_HPMax) : received.Stat_HPMax;
+        received.Status_Condition = gen1Box ? status : 0;
     }
 
     /// <summary>Whether the Pokémon can leave its slot at all (not locked, not the last party Pokémon).</summary>

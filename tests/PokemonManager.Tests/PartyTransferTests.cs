@@ -140,7 +140,57 @@ public sealed class PartyTransferTests : IDisposable
         var machoke = dest.Sav.GetPartySlotAtIndex(1);
         Assert.Equal((ushort)Species.Machoke, machoke.Species);
         Assert.Equal(30, machoke.Stat_Level);
-        Assert.True(machoke.Stat_HPMax > 0 && machoke.Stat_HPCurrent == machoke.Stat_HPMax);
+        Assert.True(machoke.Stat_HPMax > 0);
+        if (version != GameVersion.RD) // Gen 1 keeps the HP its box record holds (AGameBoyBoxPokemonKeepsItsHpOnlyInGen1)
+            Assert.Equal(machoke.Stat_HPMax, machoke.Stat_HPCurrent);
         Assert.Equal((ushort)Species.Machoke, _saves.Roundtrip(dest).Sav.GetPartySlotAtIndex(1).Species);
+    }
+
+    [Fact]
+    public void FromAPartyItArrivesAsItLeftFromABoxHealed()
+    {
+        var fireRed = Gen3(GameVersion.FR, "STEFFEN", inCenter: true);
+        var emerald = Gen3(GameVersion.E, "JUNIPER", inCenter: true);
+        var hurt = TestSaves.Make(fireRed.Sav, Species.Electabuzz, 30);
+        hurt.ResetPartyStats();
+        hurt.Stat_HPCurrent = 5;
+        hurt.Status_Condition = 8; // poisoned
+        fireRed.Sav.SetPartySlotAtIndex(hurt, 1);
+        fireRed.Sav.SetBoxSlotAtIndex(TestSaves.Make(fireRed.Sav, Species.Jynx, 30), 0, 0);
+
+        Assert.True(TransferService.Transfer(fireRed, SlotRef.Party(1), emerald, TransferMode.Move, false, out var traded).Ok);
+        var electabuzz = emerald.Sav.GetPartySlotAtIndex(traded.Slot);
+        Assert.Equal(5, electabuzz.Stat_HPCurrent);
+        Assert.Equal(8, electabuzz.Status_Condition);
+
+        Assert.True(TransferService.Transfer(fireRed, new SlotRef(0, 0), emerald, TransferMode.Move, false, out var withdrawn).Ok);
+        var jynx = emerald.Sav.GetPartySlotAtIndex(withdrawn.Slot);
+        Assert.Equal(jynx.Stat_HPMax, jynx.Stat_HPCurrent);
+        Assert.Equal(0, jynx.Status_Condition);
+    }
+
+    [Theory]
+    [InlineData(GameVersion.RD, true)]  // Gen 1's box record holds HP and status, kept on withdrawal
+    [InlineData(GameVersion.C, false)]  // Gen 2 heals a withdrawn Pokémon
+    public void AGameBoyBoxPokemonKeepsItsHpOnlyInGen1(GameVersion version, bool keeps)
+    {
+        var source = _saves.Create(version, $"{version}-source.sav", "BLUE");
+        var dest = _saves.Create(version, $"{version}-dest.sav", "RED");
+        TestSaves.Progress(source.Sav);
+        TestSaves.Progress(dest.Sav);
+        if (dest.Sav is SAV1 s1) s1.Data[0x260A] = 41; else new byte[] { 11, 20 }.CopyTo(dest.Sav.Data[0x2843..]);
+        dest.Sav.SetPartySlotAtIndex(TestSaves.Make(dest.Sav, Species.Pikachu, 20), 0);
+        var hurt = TestSaves.Make(source.Sav, Species.Machoke, 30);
+        hurt.ResetPartyStats();
+        hurt.Stat_HPCurrent = 3;
+        hurt.Status_Condition = 8;
+        source.Sav.SetBoxSlotAtIndex(hurt, 0, 0);
+        int boxedHp = source.Sav.GetBoxSlotAtIndex(0, 0).Stat_HPCurrent;
+
+        Assert.True(TransferService.Transfer(source, new SlotRef(0, 0), dest, TransferMode.Move, false, out var placed).Ok);
+        var machoke = dest.Sav.GetPartySlotAtIndex(placed.Slot);
+        Assert.Equal(keeps ? boxedHp : machoke.Stat_HPMax, machoke.Stat_HPCurrent);
+        if (!keeps)
+            Assert.Equal(0, machoke.Status_Condition);
     }
 }
