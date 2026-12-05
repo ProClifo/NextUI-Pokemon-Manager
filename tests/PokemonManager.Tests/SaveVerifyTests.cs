@@ -144,4 +144,23 @@ public sealed class SaveVerifyTests : IDisposable
         Assert.False(result.Ok);
         Assert.Contains("holding Mail", result.Message);
     }
+
+    [Theory]
+    [InlineData(GameVersion.C)]
+    [InlineData(GameVersion.E)]
+    [InlineData(GameVersion.Pt)]
+    [InlineData(GameVersion.B2)]
+    public void PokemonGoToTheBoxLastOpenThenTheNextRoundToBox1(GameVersion version)
+    {
+        var sav = BlankSaveFile.Get(version, "ASH", LanguageID.English);
+        sav.CurrentBox = 3;
+        Assert.Equal(new SlotRef(3, 0), SlotRef.FirstEmptyBoxSlot(sav));
+
+        // the last box open and full: round to Box 1
+        int last = sav.BoxCount - 1;
+        sav.CurrentBox = last;
+        for (int slot = 0; slot < sav.BoxSlotCount; slot++)
+            sav.SetBoxSlotAtIndex(TestSaves.Make(sav, Species.Pikachu, 5), last, slot);
+        Assert.Equal(new SlotRef(0, 0), SlotRef.FirstEmptyBoxSlot(sav));
+    }
 }

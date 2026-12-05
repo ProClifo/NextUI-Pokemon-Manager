@@ -19,7 +19,7 @@ Imported files follow the receiving side of these rules: Game Boy games need the
 
 ## Rules the app always enforces
 
-- A transferred or imported Pokémon only moves into an empty PC slot (distributions too). Nothing is overwritten.
+- A transferred or imported Pokémon only moves into an empty PC slot (distributions too). Nothing is overwritten. Like a Pokémon caught with a full party, it goes to the box last open in the game, or the next one with room, round to Box 1.
 - The destination save is written first, then the source save. If the second write fails, the Pokémon ends up in both saves instead of being lost.
 - You can't move your last party Pokémon.
 - A Pokémon holding Mail can't be transferred: take the Mail off in the game first. Transfers land in the PC, where the games never allow Mail, and the message would stay behind in the other game. Versions before v0.2.59 did transfer them, and in Ruby, Sapphire, Emerald, FireRed and LeafGreen such a Pokémon, once withdrawn, has no message. Choosing YES to "Send the Mail to your PC?" then makes the game write two bytes into the PC, which in Emerald damages box 2's 28th Pokémon. If one of yours holds Mail like this, take it off by answering NO to that question and YES to "The message will be lost".

@@ -69,11 +69,17 @@ public readonly record struct SlotRef(int Box, int Slot)
             ? OpResult<SlotRef>.Success(box)
             : OpResult<SlotRef>.Fail("Every PC box is full.");
 
-    /// <summary>Finds the first empty, writable PC slot.</summary>
+    /// <summary>
+    /// Finds the first empty, writable PC slot, as a Pokémon caught with a full party goes: the box the player last
+    /// had open in the game, then the ones after it, round to Box 1. (Gen 1/2 refuse to catch with that box full;
+    /// here the next box just takes it.)
+    /// </summary>
     public static SlotRef? FirstEmptyBoxSlot(SaveFile sav)
     {
-        for (int box = 0; box < sav.BoxCount; box++)
+        int current = sav.CurrentBox is var c && c >= 0 && c < sav.BoxCount ? c : 0;
+        for (int i = 0; i < sav.BoxCount; i++)
         {
+            int box = (current + i) % sav.BoxCount;
             for (int slot = 0; slot < sav.BoxSlotCount; slot++)
             {
                 if (sav.IsBoxSlotOverwriteProtected(box, slot))

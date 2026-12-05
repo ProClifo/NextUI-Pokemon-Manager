@@ -588,6 +588,13 @@ public sealed class App
         _ui.Message($"Sent {decoration.Name} to {dest.Sav.OT}!");
     }
 
+    /// <summary>"BOX2", "Box 3" (as the game names its boxes), or "BOX LEGENDS" for one the player named.</summary>
+    private static string BoxCalled(SaveFile sav, int box)
+    {
+        var name = SlotRef.BoxName(sav, box);
+        return name.StartsWith("box", StringComparison.OrdinalIgnoreCase) ? name : $"BOX {name}";
+    }
+
     private static string SaveInfo(SaveEntry entry)
     {
         var sav = entry.Sav;
@@ -888,7 +895,7 @@ public sealed class App
                 return false;
         }
 
-        // Picking the game is the confirmation: it's done at once, then "<NICKNAME> was sent to <PLAYER>."
+        // Picking the game is the confirmation: it's done at once, then "<NICKNAME> was sent to <PLAYER> in BOX <name>."
         var result = TransferService.Transfer(source, from, dest, mode, _settings.AllowIllegalTransfers, out var placedAt);
         if (!result.Ok)
         {
@@ -920,7 +927,9 @@ public sealed class App
         Console.Error.WriteLine($"transfer: {message}");
         // an egg by the game's word for it (Gen 3 stores every egg as "タマゴ")
         var sent = pk.IsEgg ? (pk.Format <= 3 ? UiStrings.EggName(pk.Format).ToUpperInvariant() : UiStrings.EggName(pk.Format)) : pk.Nickname;
-        _ui.Message($"{sent} was sent to {dest.Sav.OT}.");
+        _ui.Message(placedAt.IsParty
+            ? $"{sent} was sent to {dest.Sav.OT}'s party."
+            : $"{sent} was sent to {dest.Sav.OT} in {BoxCalled(dest.Sav, placedAt.Box)}.");
         return mode == TransferMode.Move;
     }
 
