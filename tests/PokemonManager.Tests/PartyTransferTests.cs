@@ -193,4 +193,34 @@ public sealed class PartyTransferTests : IDisposable
         if (!keeps)
             Assert.Equal(0, machoke.Status_Condition);
     }
+
+    [Theory]
+    [InlineData(GameVersion.RD, GameVersion.C, true, true)]   // Time Capsule, from the party
+    [InlineData(GameVersion.C, GameVersion.RD, true, true)]
+    [InlineData(GameVersion.RD, GameVersion.C, false, true)]  // a Gen 1 box keeps HP on withdrawal, then the trade
+    [InlineData(GameVersion.C, GameVersion.RD, false, false)] // a Gen 2 box heals on withdrawal
+    public void TheTimeCapsuleKeepsHpAndStatus(GameVersion from, GameVersion to, bool fromParty, bool keeps)
+    {
+        var source = _saves.Create(from, $"{from}-source.sav", "BLUE");
+        var dest = _saves.Create(to, $"{to}-dest.sav", "RED");
+        TestSaves.Progress(source.Sav);
+        TestSaves.Progress(dest.Sav);
+        foreach (var sav in new[] { source.Sav, dest.Sav })
+        {
+            if (sav is SAV1 s1) s1.Data[0x260A] = 41; else new byte[] { 11, 20 }.CopyTo(sav.Data[0x2843..]);
+            sav.SetPartySlotAtIndex(TestSaves.Make(sav, Species.Pikachu, 20), 0);
+        }
+        var hurt = TestSaves.Make(source.Sav, Species.Machoke, 30);
+        hurt.ResetPartyStats();
+        hurt.Stat_HPCurrent = 3;
+        hurt.Status_Condition = 8; // poisoned, the same bit in both
+        var at = fromParty ? SlotRef.Party(1) : new SlotRef(0, 0);
+        at.Set(source.Sav, hurt);
+
+        var result = TransferService.Transfer(source, at, dest, TransferMode.Move, false, out var placed);
+        Assert.True(result.Ok, result.Message);
+        var machoke = dest.Sav.GetPartySlotAtIndex(placed.Slot);
+        Assert.Equal(keeps ? 3 : machoke.Stat_HPMax, machoke.Stat_HPCurrent);
+        Assert.Equal(keeps ? 8 : 0, machoke.Status_Condition);
+    }
 }

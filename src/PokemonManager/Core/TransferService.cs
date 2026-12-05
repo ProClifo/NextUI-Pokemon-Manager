@@ -171,22 +171,25 @@ public static class TransferService
     }
 
     /// <summary>
-    /// A Pokémon's HP and status as it joins a party, as the games do (pret disassemblies): from a party in the same
-    /// generation it arrives as it left, a trade swapping the whole party record (HP, status, PP). From a Gen 1 box
-    /// into Gen 1 it keeps the HP and status its box record holds, the stats worked out (_MoveMon). Otherwise it has
-    /// full HP and no status, as a Pokémon withdrawn from the PC in Gen 2 (SendGetMonIntoFromBox) and Gen 3
-    /// (BoxMonToMon) does, and one converted to another generation, whose stats are worked out anew.
+    /// A Pokémon's HP and status as it joins a party, as the games do (pret disassemblies). From a party in the same
+    /// generation it arrives as it left, a trade swapping the whole party record (HP, status, PP); between Gen 1 and
+    /// Gen 2 the Time Capsule copies the HP and status too (pokecrystal Link_PrepPartyData_Gen1, and after
+    /// ConvertMon_1to2), the stats worked out for the new format here. A Gen 1 box record holds HP and status, which
+    /// withdrawing keeps (pokered _MoveMon), so one from a Gen 1 box keeps them as well. Otherwise it has full HP and
+    /// no status, as a Pokémon withdrawn from the PC in Gen 2 (SendGetMonIntoFromBox) and Gen 3 (BoxMonToMon) does,
+    /// and one converted to a later generation, whose stats are worked out anew.
     /// </summary>
     private static void PartyCondition(PKM sent, SlotRef from, PKM received)
     {
         bool sameFormat = sent.GetType() == received.GetType();
         if (sameFormat && from.IsParty)
             return; // the party record as it was
+        bool linked = sameFormat || (sent.Format <= 2 && received.Format <= 2);
+        bool keep = linked && (from.IsParty || sent.Format == 1);
         int hp = sent.Stat_HPCurrent, status = sent.Status_Condition;
         received.ResetPartyStats();
-        bool gen1Box = sameFormat && received.Format == 1;
-        received.Stat_HPCurrent = gen1Box ? Math.Min(hp, received.Stat_HPMax) : received.Stat_HPMax;
-        received.Status_Condition = gen1Box ? status : 0;
+        received.Stat_HPCurrent = keep ? Math.Min(hp, received.Stat_HPMax) : received.Stat_HPMax;
+        received.Status_Condition = keep ? status : 0;
     }
 
     /// <summary>Whether the Pokémon can leave its slot at all (not locked, not the last party Pokémon).</summary>
