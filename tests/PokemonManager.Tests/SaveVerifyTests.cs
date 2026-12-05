@@ -109,4 +109,39 @@ public sealed class SaveVerifyTests : IDisposable
         Assert.Contains(earlier, left);
         Assert.Equal(4, left.Length); // the newest 3, and the one from before this run
     }
+
+    [Theory]
+    [InlineData(GameVersion.C, 0x9E, 0xB5, 0xBD)]
+    [InlineData(GameVersion.E, 121, 121, 132)]
+    [InlineData(GameVersion.Pt, 137, 137, 148)]
+    [InlineData(GameVersion.B2, 137, 137, 148)]
+    public void EveryMailItemIsRecognisedAndNothingElse(GameVersion version, int single, int first, int last)
+    {
+        var sav = BlankSaveFile.Get(version, "ASH", LanguageID.English);
+        var pk = TestSaves.Make(sav, Species.Jynx, 30);
+        for (int item = 1; item < 0x200 && item <= sav.MaxItemID; item++)
+        {
+            pk.HeldItem = item;
+            bool mail = Names.Item(item, pk.Context).Contains("Mail", StringComparison.OrdinalIgnoreCase);
+            Assert.True(mail == TransferService.HoldsMail(pk), $"{version} item {item} ({Names.Item(item, pk.Context)})");
+        }
+        pk.HeldItem = single;
+        Assert.True(TransferService.HoldsMail(pk));
+        pk.HeldItem = first;
+        Assert.True(TransferService.HoldsMail(pk));
+        pk.HeldItem = last;
+        Assert.True(TransferService.HoldsMail(pk));
+    }
+
+    [Fact]
+    public void APokemonHoldingMailIsNotTransferred()
+    {
+        var fireRed = _saves.Create(GameVersion.FR, "Pokemon - FireRed Version (USA).sav", "STEFFEN");
+        var emerald = _saves.Create(GameVersion.E, "Pokemon - Emerald Version (USA, Europe).sav", "JUNIPER");
+        var jynx = TestSaves.Make(fireRed.Sav, Species.Jynx, 30, heldItem: 122); // Harbor Mail
+        fireRed.Sav.SetBoxSlotAtIndex(jynx, 0, 0);
+        var result = TransferService.Prepare(fireRed.Sav.GetBoxSlotAtIndex(0, 0), emerald.Sav, allowUnofficial: false, out _);
+        Assert.False(result.Ok);
+        Assert.Contains("holding Mail", result.Message);
+    }
 }

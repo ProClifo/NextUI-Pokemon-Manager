@@ -15,6 +15,21 @@ public enum TransferMode
 /// </summary>
 public static class TransferService
 {
+    /// <summary>
+    /// Whether the Pokémon holds Mail. It can't be transferred: a transfer lands in the PC, where the games never let
+    /// Mail go (their PCs refuse a Pokémon holding it), and the message stays behind in the other game's save. In
+    /// Ruby/Sapphire/Emerald/FireRed/LeafGreen, such a Pokémon withdrawn to the party has mail number 255, past the
+    /// save's 16; "send Mail to PC" then copies garbage from there and clears it, writing two zero bytes into the PC
+    /// (in Emerald, the PID of box 2's 28th Pokémon, which damaged it on a player's handheld).
+    /// </summary>
+    public static bool HoldsMail(PKM pk) => pk.HeldItem != 0 && pk.Format switch
+    {
+        2 => pk.HeldItem is 0x9E or (>= 0xB5 and <= 0xBD), // Flower Mail; Surf Mail to Mirage Mail
+        3 => pk.HeldItem is >= 121 and <= 132,              // Orange Mail to Retro Mail
+        4 or 5 => pk.HeldItem is >= 137 and <= 148,         // Grass Mail to Brick Mail (Gen 5: Greet Mail to RSVP Mail)
+        _ => false,
+    };
+
     public sealed record Prepared(PKM Converted, string Notes);
 
     /// <summary>
@@ -31,6 +46,8 @@ public static class TransferService
 
         if (pk.Species > dest.MaxSpeciesID)
             return OpResult.Fail($"{Names.Species(pk)} doesn't exist in {Names.Game(dest)}.");
+        if (HoldsMail(pk))
+            return OpResult.Fail($"{Names.Species(pk)} is holding Mail. Take it off in the game first.");
 
         var previous = EntityConverter.AllowIncompatibleConversion;
         EntityConverter.AllowIncompatibleConversion = allowUnofficial

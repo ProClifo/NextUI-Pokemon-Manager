@@ -14,6 +14,7 @@ public static class ActionReasons
     public const string LastPartyPokemon = "It's your last party Pokémon!";
     public const string CantBeMoved = "This Pokémon can't be moved!";
     public const string MustBeInPokeCenter = "Must be in a PokéCenter!";
+    public const string HoldingMail = "It's holding Mail!";
 
     /// <summary>Why a party Pokémon can't be traded (or trade-evolved) from where the save was made.</summary>
     public static string? PartyTrade(SaveFile sav, PKM pk, bool evolve)

@@ -785,7 +785,8 @@ public sealed class App
             if (!accepted.TryGetValue(key, out bool anywhere))
                 accepted[key] = anywhere = others.Any(s => CanTransferTo(entry, slot, s));
             var move = TransferService.CanMove(entry.Sav, slot);
-            string? transfer = (slot.IsParty ? ActionReasons.PartyTrade(entry.Sav, pk, evolve: false) : null)
+            string? transfer = (TransferService.HoldsMail(pk) ? ActionReasons.HoldingMail : null)
+                ?? (slot.IsParty ? ActionReasons.PartyTrade(entry.Sav, pk, evolve: false) : null)
                 ?? (move.Ok ? null : slot.IsParty && entry.Sav.PartyCount <= 1 ? ActionReasons.LastPartyPokemon
                     : move.Message.Contains("last party", StringComparison.Ordinal) ? ActionReasons.LastPartyPokemon : ActionReasons.CantBeMoved)
                 ?? (others.Count == 0 ? ActionReasons.NoOtherGames : anywhere ? null : ActionReasons.NoGamesToSendTo);
