@@ -78,12 +78,26 @@ public readonly record struct SlotRef(int Box, int Slot)
             {
                 if (sav.IsBoxSlotOverwriteProtected(box, slot))
                     continue;
-                if (sav.GetBoxSlotAtIndex(box, slot).Species == 0)
+                var pk = sav.GetBoxSlotAtIndex(box, slot);
+                if (IsFree(pk))
                     return new SlotRef(box, slot);
+                if (IsDamaged(pk))
+                    Console.Error.WriteLine($"{new SlotRef(box, slot).Describe(sav)} holds a damaged Pokémon (PID {pk.PID:x8}, checksum fails): left as it is");
             }
         }
         return null;
     }
+
+    /// <summary>
+    /// Whether a slot holds nothing. A damaged Pokémon (its checksum fails, say a PID with bytes lost) reads as species
+    /// 0 but isn't nothing: its record is still there, and writing over it would lose the last chance of recovering it.
+    /// An empty slot's record is all zeros, or decrypts to a valid blank.
+    /// </summary>
+    public static bool IsFree(PKM pk)
+        => pk.Species == 0 && (pk.ChecksumValid || !pk.Data.ContainsAnyExcept((byte)0));
+
+    /// <summary>A damaged Pokémon: not free (<see cref="IsFree"/>), but no species to show either.</summary>
+    public static bool IsDamaged(PKM pk) => pk.Species == 0 && !IsFree(pk);
 
     /// <summary>Every occupied party and box slot.</summary>
     public static IEnumerable<SlotRef> AllOccupied(SaveFile sav)

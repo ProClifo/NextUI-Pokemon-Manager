@@ -213,6 +213,8 @@ public sealed class SaveLibrary(string backupDir, int backupsToKeep = 32)
         for (int i = 1; File.Exists(dest); i++)
             dest = System.IO.Path.Combine(dir, $"{name}.{stamp}-{i}{ext}");
         File.Copy(path, dest);
+        lock (MadeThisRun)
+            MadeThisRun.Add(System.IO.Path.GetFullPath(dest));
         Prune(name, ext, dir);
         return dest;
     }
@@ -245,14 +247,26 @@ public sealed class SaveLibrary(string backupDir, int backupsToKeep = 32)
         }
     }
 
+    /// <summary>The backups this run of the pak made.</summary>
+    private static readonly HashSet<string> MadeThisRun = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Keeps the newest <c>backupsToKeep</c> backups, and also the newest one from before this run of the pak: many
+    /// changes in one run (a few dozen transfers) would otherwise push out the save as it was when the pak started,
+    /// the one to go back to when something in this run went wrong.
+    /// </summary>
     private void Prune(string name, string ext, string dir)
     {
         if (backupsToKeep <= 0)
             return;
-        var old = OwnBackups(dir, name, ext)
-            .OrderByDescending(File.GetLastWriteTimeUtc)
-            .Skip(backupsToKeep);
-        foreach (var f in old)
+        var newestFirst = OwnBackups(dir, name, ext).OrderByDescending(File.GetLastWriteTimeUtc).ToList();
+        bool IsOlderRun(string f)
+        {
+            lock (MadeThisRun)
+                return !MadeThisRun.Contains(System.IO.Path.GetFullPath(f));
+        }
+        var beforeThisRun = newestFirst.FirstOrDefault(IsOlderRun);
+        foreach (var f in newestFirst.Skip(backupsToKeep).Where(f => f != beforeThisRun))
         {
             try { File.Delete(f); }
             catch (IOException) { /* best effort */ }

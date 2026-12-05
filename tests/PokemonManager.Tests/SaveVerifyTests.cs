@@ -43,4 +43,70 @@ public sealed class SaveVerifyTests : IDisposable
         Assert.NotNull(again);
         Assert.Equal((ushort)Species.Charmander, again.Sav.GetBoxSlotAtIndex(0).Species);
     }
+
+    [Fact]
+    public void ADamagedPokemonIsNotOverwrittenByATransferIn()
+    {
+        var entry = _saves.Create(GameVersion.E, "Pokemon - Emerald Version (USA, Europe).sav", "JUNIPER");
+        var growlithe = TestSaves.Make(entry.Sav, Species.Growlithe, 20);
+        growlithe.PID = 0x31B774B1;
+        growlithe.RefreshChecksum();
+        entry.Sav.SetBoxSlotAtIndex(growlithe, 0, 0);
+        _saves.Library.Write(entry);
+        // the PID's low half lost, as in a save from a player's handheld: the record decrypts to nothing valid
+        ZeroPidLowHalf(entry.Path, 0x31B774B1);
+        entry = _saves.Reload(entry.Path);
+        Assert.True(SlotRef.IsDamaged(entry.Sav.GetBoxSlotAtIndex(0, 0)));
+
+        Assert.Equal(new SlotRef(0, 1), SlotRef.FirstEmptyBoxSlot(entry.Sav));
+        new SlotRef(0, 1).Set(entry.Sav, TestSaves.Make(entry.Sav, Species.Pikachu, 10));
+        _saves.Library.Write(entry);
+        var again = _saves.Reload(entry.Path).Sav;
+        Assert.Equal(0x31B70000u, again.GetBoxSlotAtIndex(0, 0).PID); // still there to recover
+        Assert.Equal((ushort)Species.Pikachu, again.GetBoxSlotAtIndex(0, 1).Species);
+    }
+
+    /// <summary>Zeroes the low 16 bits of a PID in the file and fixes that section's checksum, as the game would have.</summary>
+    private static void ZeroPidLowHalf(string path, uint pid)
+    {
+        var d = File.ReadAllBytes(path);
+        for (int i = 0; i + 4 <= d.Length; i += 4)
+        {
+            if (System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(i)) != pid)
+                continue;
+            d[i] = d[i + 1] = 0;
+            int section = i & ~0xFFF;
+            int id = System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(d.AsSpan(section + 0xFF4));
+            int length = id switch { 0 => 3884, 4 => 3848, 13 => 2000, _ => 3968 };
+            uint sum = 0;
+            for (int j = 0; j < length; j += 4)
+                sum += System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(section + j));
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(d.AsSpan(section + 0xFF6), (ushort)((sum >> 16) + (sum & 0xFFFF)));
+        }
+        File.WriteAllBytes(path, d);
+    }
+
+    [Fact]
+    public void ManyChangesInOneRunKeepTheBackupFromBeforeIt()
+    {
+        var entry = _saves.Create(GameVersion.E, "Pokemon - Emerald Version (USA, Europe).sav", "JUNIPER");
+        var library = new SaveLibrary(Path.Combine(_saves.Dir, "FewBackups"), backupsToKeep: 3);
+        // a backup an earlier run of the pak made
+        var dir = Path.Combine(library.BackupDir, SaveLibrary.FolderName(entry.Sav));
+        Directory.CreateDirectory(dir);
+        var earlier = Path.Combine(dir, "Pokemon - Emerald Version (USA, Europe).20261205-095953.sav");
+        File.Copy(entry.Path, earlier);
+        File.SetLastWriteTimeUtc(earlier, DateTime.UtcNow.AddHours(-1));
+
+        for (int i = 0; i < 6; i++)
+        {
+            entry.Sav.SetBoxSlotAtIndex(TestSaves.Make(entry.Sav, Species.Zigzagoon, 5 + i), 0, i);
+            File.SetLastWriteTimeUtc(entry.Path, DateTime.UtcNow.AddMinutes(i));
+            library.Write(entry);
+        }
+
+        var left = Directory.GetFiles(dir);
+        Assert.Contains(earlier, left);
+        Assert.Equal(4, left.Length); // the newest 3, and the one from before this run
+    }
 }

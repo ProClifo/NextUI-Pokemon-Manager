@@ -152,10 +152,12 @@ public sealed class TransferTests : IDisposable
             File.WriteAllText(save, "x");
             var first = library.Backup(save);
             Assert.Equal(Path.Combine(dir, "X"), Path.GetDirectoryName(first));
-            Assert.False(File.Exists(flat)); // moved into X/, then pruned as the oldest
+            Assert.False(File.Exists(flat)); // moved into X/, and kept there as the backup from before this run
             library.Backup(save);
             Assert.True(File.Exists(other)); // X.gba's backups aren't X's
-            Assert.Single(Directory.GetFiles(Path.Combine(dir, "X"), "X.2*.sav"));
+            // one of this run's two, and the newest from before this run of the pak (the flat one)
+            Assert.Equal(2, Directory.GetFiles(Path.Combine(dir, "X"), "X.2*.sav").Length);
+            Assert.True(File.Exists(Path.Combine(dir, "X", "X.20240101-000000.sav")));
             Assert.Empty(Directory.GetFiles(dir, "X.2*.sav"));
             Directory.Delete(Path.GetDirectoryName(save)!, true);
         }

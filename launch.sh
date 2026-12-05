@@ -10,8 +10,14 @@ PAK_NAME="${PAK_NAME%.*}"
 : "${LOGS_PATH:=$USERDATA_PATH/logs}"
 mkdir -p "$LOGS_PATH" "$USERDATA_PATH/$PAK_NAME"
 
-rm -f "$LOGS_PATH/$PAK_NAME.txt"
-exec >>"$LOGS_PATH/$PAK_NAME.txt" 2>&1
+# This run's log, and the 4 before it as "Pokemon Manager.1.txt" (the last) to ".4.txt", so a problem noticed a few runs
+# later is still in a log.
+LOG="$LOGS_PATH/$PAK_NAME.txt"
+for i in 3 2 1; do
+    [ -f "$LOGS_PATH/$PAK_NAME.$i.txt" ] && mv -f "$LOGS_PATH/$PAK_NAME.$i.txt" "$LOGS_PATH/$PAK_NAME.$((i + 1)).txt"
+done
+[ -f "$LOG" ] && mv -f "$LOG" "$LOGS_PATH/$PAK_NAME.1.txt"
+exec >>"$LOG" 2>&1
 set -x
 echo "$0" "$@"
 
