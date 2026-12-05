@@ -687,7 +687,9 @@ public sealed class App
     {
         if (_settings.PcBoxView && _boxViewer.IsAvailable)
         {
-            var position = _boxPositions.GetValueOrDefault(entry.Path, new SlotRef(0, 0));
+            // the box the game last had open, the first time this session; then where the player left the PC view
+            var position = _boxPositions.GetValueOrDefault(entry.Path,
+                new SlotRef(entry.Sav.CurrentBox is var box && box >= 0 && box < entry.Sav.BoxCount ? box : 0, 0));
             string? evolved = null;
             while (true)
             {
